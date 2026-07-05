@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Soul Dash — 履歴レポート（閲覧専用）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{background:#07070f;color:#ddddf5;font-family:'Segoe UI',system-ui,sans-serif;padding:20px;line-height:1.6}
+h1{font-size:18px;color:#e8b84b;margin-bottom:4px}
+.sub{font-size:13px;color:#7878a8;margin-bottom:20px}
+button{background:#6252d8;color:#fff;border:1px solid #8b72f8;border-radius:8px;padding:10px 18px;font-size:14px;font-weight:600;cursor:pointer}
+button:disabled{opacity:.4;cursor:not-allowed}
+.player-box{background:#0f0f1e;border:1px solid #2d2d52;border-radius:12px;padding:14px 16px;margin-bottom:12px}
+.player-name{font-size:15px;font-weight:700;color:#e8b84b;margin-bottom:8px}
+.tag{display:inline-block;padding:2px 9px;border-radius:10px;font-size:12px;margin:2px 4px 2px 0;background:#181828;border:1px solid #2d2d52}
+.empty{color:#4a4a72;font-size:13px}
+#status{font-size:13px;color:#7878a8;margin:10px 0}
+.err{color:#e05555}
+</style>
+</head>
+<body>
+<h1>📋 履歴レポート（閲覧専用・書き込みなし）</h1>
+<div class="sub">soul-dash-pack プロジェクトの開封履歴(pack_history)から、全プレイヤーが持っているはずのカードを集計して表示します。</div>
+<button id="btn" onclick="run()">読み込む</button>
+<div id="status"></div>
+<div id="result"></div>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.0/firebase-app.js'
+import { getFirestore, collection, getDocs } from 'https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js'
+
+// soul-dash.html と同じ設定（違う場合はここを実際のものに差し替えてください）
+const PACK_CONFIG = {
+  apiKey:"AIzaSyBpcp-asX73cs-09tbUHeKq7E-sAEP4YYg",authDomain:"soul-dash-pack.firebaseapp.com",
+  projectId:"soul-dash-pack",storageBucket:"soul-dash-pack.firebasestorage.app",
+  messagingSenderId:"8112910578",appId:"1:8112910578:web:795c5a545480b4fa59606b"
+}
+const app = initializeApp(PACK_CONFIG)
+const db1 = getFirestore(app)
+const $=id=>document.getElementById(id)
+const esc=s=>{const d=document.createElement('div');d.textContent=String(s??'');return d.innerHTML}
+
+window.run = async function(){
+  $('btn').disabled=true
+  $('status').textContent='読み込み中…'
+  try{
+    const [accSnap, histSnap] = await Promise.all([
+      getDocs(collection(db1,'pack_accounts')),
+      getDocs(collection(db1,'pack_history')),
+    ])
+    const accounts = accSnap.docs.map(d=>({id:d.id,...d.data()}))
+    const history = histSnap.docs.map(d=>d.data())
+
+    if(accounts.length===0){
+      $('status').innerHTML='<span class="err">pack_accounts が0件でした。プロジェクト設定が違う可能性があります。</span>'
+      $('btn').disabled=false
+      return
+    }
+
+    const html = accounts.map(acc=>{
+      const map=new Map()
+      history.forEach(h=>{
+        if(h.type!=='pull'||h.accountName!==acc.name)return
+        ;(h.cards||[]).forEach(c=>{
+          const name=c.name||'(不明)'
+          map.set(name,(map.get(name)||0)+1)
+        })
+      })
+      const entries=[...map.entries()].sort((a,b)=>b[1]-a[1])
+      const total=entries.reduce((s,[,n])=>s+n,0)
+      return `<div class="player-box">
+        <div class="player-name">👤 ${esc(acc.name)}（種類:${entries.length} / 総枚数:${total}）</div>
+        ${entries.length===0?'<div class="empty">履歴なし</div>':entries.map(([n,c])=>`<span class="tag">${esc(n)} ×${c}</span>`).join('')}
+      </div>`
+    }).join('')
+    $('result').innerHTML=html
+    $('status').textContent=`完了：プレイヤー${accounts.length}人 / 履歴${history.length}件`
+  }catch(e){
+    $('status').innerHTML=`<span class="err">エラー: ${e.message}</span>`
+    console.error(e)
+  }finally{
+    $('btn').disabled=false
+  }
+}
+</script>
+</body>
+</html>
